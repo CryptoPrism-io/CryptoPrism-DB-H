@@ -3,14 +3,18 @@
 Deep dive into FE_DMV_ALL table to understand the issue
 """
 
+import os
 import psycopg2
+from dotenv import load_dotenv
 from psycopg2.extras import RealDictCursor
 from datetime import datetime
 
-DB_HOST = '34.55.195.199'
-DB_PORT = 5432
-DB_USER = 'yogass09'
-DB_PASSWORD = 'jaimaakamakhya'
+load_dotenv()
+
+DB_HOST = os.getenv('DB_HOST')
+DB_PORT = int(os.getenv('DB_PORT', 5432))
+DB_USER = os.getenv('DB_USER')
+DB_PASSWORD = os.getenv('DB_PASSWORD')
 
 conn = psycopg2.connect(
     host=DB_HOST,

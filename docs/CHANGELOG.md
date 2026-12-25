@@ -565,7 +565,7 @@ All 5 scripts completely refactored with:
 - **Eliminated Exposed Credentials**: Removed 30+ instances of hardcoded credentials across 5 files
   - Database host: `34.55.195.199` (removed)
   - Database user: `yogass09` (removed)
-  - Database password: `jaimaakamakhya` (removed)
+  - Database password: (removed; value redacted from this changelog)
   - **Impact**: Prevents unauthorized database access from public GitHub repository
 
 - **Environment-Based Configuration**: All sensitive data now loaded from:

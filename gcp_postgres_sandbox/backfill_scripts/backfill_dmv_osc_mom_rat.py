@@ -366,7 +366,6 @@ momentum = df.copy()  # Keep ALL timestamps for historical backfill
 momentum = momentum.replace([np.inf, -np.inf], np.nan) # Replace inf values before pushing to SQL
 
 # Create a SQLAlchemy engine to connect to the MySQL database
-#engine = create_engine('mysql+mysqlconnector://yogass09:jaimaakamakhya@dbcp.cry66wamma47.ap-south-1.rds.amazonaws.com:3306/dbcp')
 
 # Write the DataFrame to a new table in the database
 logger.info(f"💾 Writing FE_MOMENTUM to {DB_NAME} database...")
@@ -475,7 +474,6 @@ df_momentum=df_momentum[COLOUMS_TO_KEEP]
 df_momentum = df_momentum.replace([np.inf, -np.inf], np.nan) # Replace inf values before pushing to SQL
 
 # Create a SQLAlchemy engine to connect to the MySQL database
-#engine = create_engine('mysql+mysqlconnector://yogass09:jaimaakamakhya@dbcp.cry66wamma47.ap-south-1.rds.amazonaws.com:3306/dbcp')
 
 # Write the DataFrame to a new table in the database
 logger.info(f"💾 Writing FE_MOMENTUM_SIGNALS to {DB_NAME} database...")
@@ -687,7 +685,6 @@ oscillator = df.replace([np.inf, -np.inf], np.nan) # Replace inf values before p
 oscillator=df[COLUMNS_TO_KEEP].copy()  # Keep ALL timestamps for historical backfill
 
 # Create a SQLAlchemy engine to connect to the MySQL database
-#engine = create_engine('mysql+mysqlconnector://yogass09:jaimaakamakhya@dbcp.cry66wamma47.ap-south-1.rds.amazonaws.com:3306/dbcp')
 
 # Write the DataFrame to a new table in the database
 logger.info(f"💾 Writing FE_OSCILLATOR to {DB_NAME} database...")
@@ -804,7 +801,6 @@ df_oscillator_bin=df_oscillator_bin[COLUMNS_TO_KEEP]
 df_oscillator_bin = df_oscillator_bin.replace([np.inf, -np.inf], np.nan) # Replace inf values before pushing to SQL
 
 # Create a SQLAlchemy engine to connect to the MySQL database
-#engine = create_engine('mysql+mysqlconnector://yogass09:jaimaakamakhya@dbcp.cry66wamma47.ap-south-1.rds.amazonaws.com:3306/dbcp')
 
 # Write the DataFrame to a new table in the database
 logger.info(f"💾 Writing FE_OSCILLATORS_SIGNALS to {DB_NAME} database...")
@@ -1139,7 +1135,6 @@ ratios = pd.merge(ratios, df_oscillator_bin[['slug', 'id', 'name','timestamp']],
 ratios = ratios.replace([np.inf, -np.inf], np.nan) # Replace inf values before pushing to SQL
 ratios_df=ratios
 # Create a SQLAlchemy engine to connect to the MySQL database
-#engine = create_engine('mysql+mysqlconnector://yogass09:jaimaakamakhya@dbcp.cry66wamma47.ap-south-1.rds.amazonaws.com:3306/dbcp')
 
 # Write the DataFrame to a new table in the database
 logger.info(f"💾 Writing FE_RATIOS to {DB_NAME} database...")

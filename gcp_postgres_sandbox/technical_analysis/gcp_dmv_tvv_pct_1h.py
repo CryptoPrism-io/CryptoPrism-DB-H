@@ -15,6 +15,8 @@ import os
 from sqlalchemy import create_engine
 from dotenv import load_dotenv
 
+from db_write import write_table  # same folder: COPY-based, no DROP TABLE
+
 # Configuration
 warnings.filterwarnings('ignore')
 start_time = time.time()
@@ -333,7 +335,7 @@ logger.info(f"✅ TVV analysis prepared: {len(tvv)} records")
 
 # Write FE_TVV to database
 logger.info(f"💾 Writing FE_TVV to {DB_NAME} database...")
-tvv.to_sql('FE_TVV', con=engine_cpai, if_exists='replace', index=False)
+write_table(tvv, 'FE_TVV', engine_cpai)
 logger.info("✅ FE_TVV table uploaded successfully!")
 
 # @title TVV Binary Signals
@@ -396,7 +398,7 @@ logger.info(f"✅ TVV signals prepared: {len(tvv_signals)} records")
 
 # Write FE_TVV_SIGNALS to database
 logger.info(f"💾 Writing FE_TVV_SIGNALS to {DB_NAME} database...")
-tvv_signals.to_sql('FE_TVV_SIGNALS', con=engine_cpai, if_exists='replace', index=False)
+write_table(tvv_signals, 'FE_TVV_SIGNALS', engine_cpai)
 logger.info("✅ FE_TVV_SIGNALS table uploaded successfully!")
 
 
@@ -497,7 +499,7 @@ pct_change.info()
 # PCT_CHANGE: Write to Database
 # ============================================
 logger.info(f"💾 Writing FE_PCT_CHANGE to {DB_NAME} database...")
-pct_change.to_sql('FE_PCT_CHANGE', con=engine_cpai, if_exists='replace', index=False)
+write_table(pct_change, 'FE_PCT_CHANGE', engine_cpai)
 logger.info("✅ FE_PCT_CHANGE table uploaded successfully!")
 
 # ============================================
@@ -506,13 +508,13 @@ logger.info("✅ FE_PCT_CHANGE table uploaded successfully!")
 logger.info(f"💾 Writing historical data to {DB_NAME_BT} database...")
 
 # Upsert data to backtest database for historical analysis (replace to avoid duplicate key errors)
-tvv.to_sql('FE_TVV', con=engine_backtest, if_exists='replace', index=False)
+write_table(tvv, 'FE_TVV', engine_backtest)
 logger.info(f"✅ FE_TVV written to {DB_NAME_BT}")
 
-tvv_signals.to_sql('FE_TVV_SIGNALS', con=engine_backtest, if_exists='replace', index=False)
+write_table(tvv_signals, 'FE_TVV_SIGNALS', engine_backtest)
 logger.info(f"✅ FE_TVV_SIGNALS written to {DB_NAME_BT}")
 
-pct_change.to_sql('FE_PCT_CHANGE', con=engine_backtest, if_exists='replace', index=False)
+write_table(pct_change, 'FE_PCT_CHANGE', engine_backtest)
 logger.info(f"✅ FE_PCT_CHANGE written to {DB_NAME_BT}")
 
 # ============================================

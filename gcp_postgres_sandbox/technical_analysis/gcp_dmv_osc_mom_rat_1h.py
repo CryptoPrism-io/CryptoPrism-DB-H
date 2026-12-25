@@ -15,6 +15,8 @@ import os
 from sqlalchemy import create_engine
 from dotenv import load_dotenv
 
+from db_write import write_table  # same folder: COPY-based, no DROP TABLE
+
 # Configuration
 warnings.filterwarnings('ignore')
 start_time = time.time()
@@ -374,7 +376,7 @@ momentum = momentum.replace([np.inf, -np.inf], np.nan) # Replace inf values befo
 
 # Write the DataFrame to a new table in the database
 logger.info(f"💾 Writing FE_MOMENTUM to {DB_NAME} database...")
-momentum.to_sql('FE_MOMENTUM', con=engine_cpai, if_exists='replace', index=False)
+write_table(momentum, 'FE_MOMENTUM', engine_cpai)
 logger.info("✅ FE_MOMENTUM table uploaded successfully!")
 
 print("momentum DataFrame uploaded to AWS MySQL database successfully!")
@@ -483,7 +485,7 @@ df_momentum = df_momentum.replace([np.inf, -np.inf], np.nan) # Replace inf value
 
 # Write the DataFrame to a new table in the database
 logger.info(f"💾 Writing FE_MOMENTUM_SIGNALS to {DB_NAME} database...")
-df_momentum.to_sql('FE_MOMENTUM_SIGNALS', con=engine_cpai, if_exists='replace', index=False)
+write_table(df_momentum, 'FE_MOMENTUM_SIGNALS', engine_cpai)
 logger.info("✅ FE_MOMENTUM_SIGNALS table uploaded successfully!")
 
 print("FE_MOMENTUM_SIGNALS DataFrame uploaded to AWS MySQL database successfully!")
@@ -695,7 +697,7 @@ oscillator=df[COLUMNS_TO_KEEP]
 
 # Write the DataFrame to a new table in the database
 logger.info(f"💾 Writing FE_OSCILLATOR to {DB_NAME} database...")
-oscillator.to_sql('FE_OSCILLATOR', con=engine_cpai, if_exists='replace', index=False)
+write_table(oscillator, 'FE_OSCILLATOR', engine_cpai)
 logger.info("✅ FE_OSCILLATOR table uploaded successfully!")
 
 print("oscillator DataFrame uploaded to AWS MySQL database successfully!")
@@ -812,7 +814,7 @@ df_oscillator_bin = df_oscillator_bin.replace([np.inf, -np.inf], np.nan) # Repla
 
 # Write the DataFrame to a new table in the database
 logger.info(f"💾 Writing FE_OSCILLATORS_SIGNALS to {DB_NAME} database...")
-df_oscillator_bin.to_sql('FE_OSCILLATORS_SIGNALS', con=engine_cpai, if_exists='replace', index=False)
+write_table(df_oscillator_bin, 'FE_OSCILLATORS_SIGNALS', engine_cpai)
 logger.info("✅ FE_OSCILLATORS_SIGNALS table uploaded successfully!")
 
 print("FE_OSCILLATORS_SIGNALS DataFrame uploaded to AWS MySQL database successfully!")
@@ -1146,7 +1148,7 @@ ratios_df=ratios
 
 # Write the DataFrame to a new table in the database
 logger.info(f"💾 Writing FE_RATIOS to {DB_NAME} database...")
-ratios.to_sql('FE_RATIOS', con=engine_cpai, if_exists='replace', index=False)
+write_table(ratios, 'FE_RATIOS', engine_cpai)
 logger.info("✅ FE_RATIOS table uploaded successfully!")
 
 print("FE_RATIOS DataFrame uploaded to AWS MySQL database successfully!")
@@ -1217,7 +1219,7 @@ ratios_bin.info()
 
 # Write the DataFrame to a new table in the database
 logger.info(f"💾 Writing FE_RATIOS_SIGNALS to {DB_NAME} database...")
-ratios_bin.to_sql('FE_RATIOS_SIGNALS', con=engine_cpai, if_exists='replace', index=False)
+write_table(ratios_bin, 'FE_RATIOS_SIGNALS', engine_cpai)
 logger.info("✅ FE_RATIOS_SIGNALS table uploaded successfully!")
 
 print("FE_RATIOS_SIGNALS DataFrame uploaded to AWS MySQL database successfully!")
@@ -1254,25 +1256,25 @@ oscillator_df_push_backtest = oscillator[COLUMNS_TO_KEEP]
 logger.info(f"💾 Writing historical data to {DB_NAME_BT} database...")
 
 # Upsert oscillator data to backtest database (replace to avoid duplicate key errors)
-oscillator_df_push_backtest.to_sql('FE_OSCILLATOR', con=engine_backtest, if_exists='replace', index=False)
+write_table(oscillator_df_push_backtest, 'FE_OSCILLATOR', engine_backtest)
 logger.info(f"✅ FE_OSCILLATOR written to {DB_NAME_BT}")
 
-df_oscillator_bin.to_sql('FE_OSCILLATORS_SIGNALS', con=engine_backtest, if_exists='replace', index=False)
+write_table(df_oscillator_bin, 'FE_OSCILLATORS_SIGNALS', engine_backtest)
 logger.info(f"✅ FE_OSCILLATORS_SIGNALS written to {DB_NAME_BT}")
 
 # Upsert ratios data to backtest database
 ratios_df.drop(ratios_df.columns[16:27], axis=1, inplace=True)
-ratios_df.to_sql('FE_RATIOS', con=engine_backtest, if_exists='replace', index=False)
+write_table(ratios_df, 'FE_RATIOS', engine_backtest)
 logger.info(f"✅ FE_RATIOS written to {DB_NAME_BT}")
 
-ratios_bin.to_sql('FE_RATIOS_SIGNALS', con=engine_backtest, if_exists='replace', index=False)
+write_table(ratios_bin, 'FE_RATIOS_SIGNALS', engine_backtest)
 logger.info(f"✅ FE_RATIOS_SIGNALS written to {DB_NAME_BT}")
 
 # Upsert momentum data to backtest database
-momentum_df.to_sql('FE_MOMENTUM', con=engine_backtest, if_exists='replace', index=False)
+write_table(momentum_df, 'FE_MOMENTUM', engine_backtest)
 logger.info(f"✅ FE_MOMENTUM written to {DB_NAME_BT}")
 
-df_momentum.to_sql('FE_MOMENTUM_SIGNALS', con=engine_backtest, if_exists='replace', index=False)
+write_table(df_momentum, 'FE_MOMENTUM_SIGNALS', engine_backtest)
 logger.info(f"✅ FE_MOMENTUM_SIGNALS written to {DB_NAME_BT}")
 
 # ============================================

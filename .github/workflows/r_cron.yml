@@ -5,9 +5,16 @@ on:
     - cron: "1 * * * *"  # Runs every hour at :01
   workflow_dispatch: {}
 
+concurrency:
+  group: r_cron
+  cancel-in-progress: false
+
 jobs:
   hourly-data-collection:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    # "Set up R" alone has taken 17-25 min on some runs (Oct-Nov 2026);
+    # 40 min still ends before the next hourly run.
+    timeout-minutes: 40
     environment: production  # Use environment for secrets management
 
     permissions:

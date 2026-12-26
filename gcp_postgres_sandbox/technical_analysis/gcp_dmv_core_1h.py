@@ -15,6 +15,8 @@ import os
 from sqlalchemy import create_engine
 from dotenv import load_dotenv
 
+from db_write import write_table  # same folder: COPY-based, no DROP TABLE
+
 # Configuration
 warnings.filterwarnings('ignore')
 start_time = time.time()
@@ -193,7 +195,7 @@ DMV_sorted=df
 # DMV_ALL: Write to Database
 # ============================================
 logger.info(f"💾 Writing FE_DMV_ALL to {DB_NAME} database...")
-DMV_sorted.to_sql('FE_DMV_ALL', con=engine_cpai, if_exists='replace', index=False)
+write_table(DMV_sorted, 'FE_DMV_ALL', engine_cpai)
 logger.info(f"✅ FE_DMV_ALL uploaded successfully: {len(DMV_sorted)} records")
 
 # ============================================
@@ -202,11 +204,11 @@ logger.info(f"✅ FE_DMV_ALL uploaded successfully: {len(DMV_sorted)} records")
 # Save bitcoin separately (includes TVV, OSCILLATORS, MOMENTUM - no RATIOS)
 if not bitcoin_dmv.empty:
     logger.info(f"💾 Writing FE_DMV_BITCOIN to {DB_NAME} database...")
-    bitcoin_dmv.to_sql('FE_DMV_BITCOIN', con=engine_cpai, if_exists='replace', index=False)
+    write_table(bitcoin_dmv, 'FE_DMV_BITCOIN', engine_cpai)
     logger.info(f"✅ FE_DMV_BITCOIN uploaded successfully: {len(bitcoin_dmv)} records")
 
     # Also save to backtest database (replace to avoid duplicate key errors)
-    bitcoin_dmv.to_sql('FE_DMV_BITCOIN', con=engine_backtest, if_exists='replace', index=False)
+    write_table(bitcoin_dmv, 'FE_DMV_BITCOIN', engine_backtest)
     logger.info(f"✅ FE_DMV_BITCOIN written to {DB_NAME_BT}")
 else:
     logger.warning("⚠️  Bitcoin not found in aggregated data")
@@ -233,7 +235,7 @@ dmv_scores = pd.DataFrame({
 # DMV_SCORES: Write to Database
 # ============================================
 logger.info(f"💾 Writing FE_DMV_SCORES to {DB_NAME} database...")
-dmv_scores.to_sql('FE_DMV_SCORES', con=engine_cpai, if_exists='replace', index=False)
+write_table(dmv_scores, 'FE_DMV_SCORES', engine_cpai)
 logger.info(f"✅ FE_DMV_SCORES uploaded successfully: {len(dmv_scores)} records")
 
 # ============================================
@@ -242,10 +244,10 @@ logger.info(f"✅ FE_DMV_SCORES uploaded successfully: {len(dmv_scores)} records
 logger.info(f"💾 Writing historical data to {DB_NAME_BT} database...")
 
 # Upsert aggregated data to backtest database (replace to avoid duplicate key errors)
-DMV_sorted.to_sql('FE_DMV_ALL', con=engine_backtest, if_exists='replace', index=False)
+write_table(DMV_sorted, 'FE_DMV_ALL', engine_backtest)
 logger.info(f"✅ FE_DMV_ALL written to {DB_NAME_BT}")
 
-dmv_scores.to_sql('FE_DMV_SCORES', con=engine_backtest, if_exists='replace', index=False)
+write_table(dmv_scores, 'FE_DMV_SCORES', engine_backtest)
 logger.info(f"✅ FE_DMV_SCORES written to {DB_NAME_BT}")
 
 # ============================================

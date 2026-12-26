@@ -28,40 +28,6 @@ def engine_for(db_name: str):
     return create_engine(f"postgresql+psycopg2://{user}:{pw}@{host}:{port}/{db_name}")
 
 
-def remove_duplicates(engine, table_name: str, key_columns: list):
-    """Remove duplicate rows, keeping only the first occurrence (by ID)."""
-    col_list = ", ".join(key_columns)
-    with engine.begin() as conn:
-        # Find duplicates
-        dup_result = conn.execute(text(f"""
-            SELECT {col_list}, COUNT(*) as dup_count
-            FROM {table_name}
-            GROUP BY {col_list}
-            HAVING COUNT(*) > 1
-        """)).fetchall()
-
-        if not dup_result:
-            print(f"[OK] No duplicates found in {table_name}")
-            return 0
-
-        dup_count = len(dup_result)
-        print(f"[WARN] Found {dup_count} duplicate (slug, timestamp) pairs in {table_name}")
-
-        # Remove duplicates: keep row with lowest ID (first inserted), delete others
-        delete_result = conn.execute(text(f"""
-            DELETE FROM {table_name}
-            WHERE id NOT IN (
-                SELECT MIN(id)
-                FROM {table_name}
-                GROUP BY {col_list}
-            )
-        """))
-
-        deleted_rows = delete_result.rowcount if delete_result.rowcount is not None else 0
-        print(f"[OK] Removed {deleted_rows} duplicate rows from {table_name}")
-        return deleted_rows
-
-
 def main():
     load_dotenv()
     db_ai = os.getenv("DB_NAME", "cp_ai")
@@ -84,9 +50,6 @@ def main():
 
     if start_dt >= end_dt:
         print("[OK] Nothing to sync: backtest already up-to-date")
-        # Still check for duplicates even if no new data
-        print("\nRunning duplicate cleanup check...")
-        remove_duplicates(eng_bt, "ohlcv_1h_250_coins", ["slug", "timestamp"])
         return
 
     print(f"Sync window: {start_dt} -> {end_dt}")
@@ -105,9 +68,6 @@ def main():
 
     if df.empty:
         print("[OK] No incremental rows in cp_ai for the window")
-        # Still check for duplicates even if no new data
-        print("\nRunning duplicate cleanup check...")
-        remove_duplicates(eng_bt, "ohlcv_1h_250_coins", ["slug", "timestamp"])
         return
 
     # Export to CSV for audit
@@ -132,9 +92,6 @@ def main():
         con_bt.execute(text(f'DROP TABLE "{tmp}"'))
         print(f"[OK] Inserted {res.rowcount if res.rowcount is not None else 0} new rows into cp_backtest_h")
 
-    # Run duplicate cleanup after sync
-    print("\nRunning post-sync duplicate cleanup check...")
-    remove_duplicates(eng_bt, "ohlcv_1h_250_coins", ["slug", "timestamp"])
 
 
 if __name__ == "__main__":

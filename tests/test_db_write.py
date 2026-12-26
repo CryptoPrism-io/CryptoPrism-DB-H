@@ -1,12 +1,12 @@
 """Tests for gcp_postgres_sandbox/technical_analysis/db_write.py against a real Postgres.
 
-Run (any throwaway Postgres you own, never production):
+Run against a throwaway Postgres you own, never production:
 
-    TEST_DATABASE_URL=postgresql+psycopg2://postgres@127.0.0.1:5432/postgres \
-        python -m pytest tests/ -v
+    TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres python -m pytest -k db_write -v
 
-The tests create and drop their own tables (prefixed ``dbw_test_``).
-Without TEST_DATABASE_URL they are skipped.
+Each test runs with psycopg2 and with pg8000 (skipped if not installed). The tests create and
+drop their own tables (prefixed ``dbw_test_``). Without TEST_DATABASE_URL
+they are skipped.
 """
 
 import datetime as dt
@@ -20,18 +20,27 @@ import numpy as np
 import pandas as pd
 import pytest
 from sqlalchemy import create_engine, text
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DBAPIError
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "gcp_postgres_sandbox" / "technical_analysis"))
+_root = Path(__file__).resolve().parents[1]
+for _path in (_root / "gcp_postgres_sandbox" / "technical_analysis", _root / "technical_analysis"):
+    if _path.is_dir():
+        sys.path.insert(0, str(_path))
 from db_write import write_table  # noqa: E402
 
 DB_URL = os.getenv("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="TEST_DATABASE_URL not set")
 
 
-@pytest.fixture
-def engine():
-    eng = create_engine(DB_URL)
+def url_for(driver):
+    return make_url(DB_URL).set(drivername=f"postgresql+{driver}")
+
+
+@pytest.fixture(params=["psycopg2", "pg8000"])
+def engine(request):
+    pytest.importorskip(request.param)
+    eng = create_engine(url_for(request.param))
     yield eng
     with eng.begin() as conn:
         for (name,) in conn.execute(text(
@@ -166,7 +175,8 @@ def _with_lock_held(engine, sql):
     return release, t
 
 
-def test_open_reader_does_not_block_write(engine):
+@pytest.mark.parametrize("keep", [False, True])
+def test_open_reader_does_not_block_write(engine, keep):
     """An idle-in-transaction reader (the API / leaked connection case) used to
     block DROP TABLE forever. DELETE + COPY does not need that lock."""
     df = tricky_frame(20)
@@ -174,12 +184,23 @@ def test_open_reader_does_not_block_write(engine):
     release, t = _with_lock_held(engine, 'SELECT count(*) FROM "dbw_test_reader"')
     try:
         started = time.monotonic()
-        write_table(tricky_frame(25), "dbw_test_reader", engine, lock_timeout="2s")
+        write_table(tricky_frame(25), "dbw_test_reader", engine, lock_timeout="2s", keep_schema=keep)
         assert time.monotonic() - started < 2
 
         # The old method waits on the same reader (here cut off by a lock_timeout).
-        old_engine = create_engine(DB_URL, connect_args={"options": "-c lock_timeout=1000"})
-        with pytest.raises(OperationalError, match="lock timeout"):
+        old_engine = create_engine(engine.url)
+        event_sql = "SET lock_timeout = 1000"
+        from sqlalchemy import event
+
+        @event.listens_for(old_engine, "connect")
+        def set_timeout(dbapi_conn, _record):
+            cur = dbapi_conn.cursor()
+            cur.execute(event_sql)
+            cur.close()
+            dbapi_conn.commit()
+
+        # pg8000 reports the lock timeout as "in failed transaction block".
+        with pytest.raises(DBAPIError, match="lock timeout|failed transaction"):
             df.to_sql("dbw_test_reader", old_engine, if_exists="replace", index=False)
         old_engine.dispose()
     finally:
@@ -188,20 +209,26 @@ def test_open_reader_does_not_block_write(engine):
     assert len(read(engine, "dbw_test_reader")) == 25
 
 
-@pytest.mark.parametrize("case", ["conflicting_lock", "schema_change_with_reader"])
+@pytest.mark.parametrize(
+    "case", ["conflicting_lock", "conflicting_lock_keep_schema", "schema_change_with_reader"]
+)
 def test_blocked_write_fails_fast_and_changes_nothing(engine, case):
     df = tricky_frame(20)
+    keep = False
     write_table(df, "dbw_test_block", engine)
     if case == "conflicting_lock":
         lock_sql, new_df = 'LOCK TABLE "dbw_test_block" IN SHARE MODE', tricky_frame(30)
+    elif case == "conflicting_lock_keep_schema":
+        lock_sql, new_df = 'LOCK TABLE "dbw_test_block" IN SHARE MODE', tricky_frame(30)
+        keep = True
     else:
         lock_sql, new_df = 'SELECT 1 FROM "dbw_test_block" LIMIT 1', pd.DataFrame({"x": [1]})
 
     release, t = _with_lock_held(engine, lock_sql)
     try:
         started = time.monotonic()
-        with pytest.raises(OperationalError, match="lock timeout"):
-            write_table(new_df, "dbw_test_block", engine, lock_timeout="1s")
+        with pytest.raises(DBAPIError, match="lock timeout"):
+            write_table(new_df, "dbw_test_block", engine, lock_timeout="1s", keep_schema=keep)
         assert time.monotonic() - started < 5
     finally:
         release.set()
@@ -210,7 +237,8 @@ def test_blocked_write_fails_fast_and_changes_nothing(engine, case):
     assert column_types(engine, "dbw_test_block")[0][0] == "slug"
 
 
-def test_concurrent_reader_never_sees_empty_or_missing_table(engine):
+@pytest.mark.parametrize("keep", [False, True])
+def test_concurrent_reader_never_sees_empty_or_missing_table(engine, keep):
     n_old, n_new = 200_000, 200_001
     big = pd.DataFrame({"slug": np.arange(n_new).astype(str), "v": np.random.default_rng(1).random(n_new)})
     write_table(big.head(n_old), "dbw_test_live", engine)
@@ -228,7 +256,7 @@ def test_concurrent_reader_never_sees_empty_or_missing_table(engine):
     t = threading.Thread(target=reader, daemon=True)
     t.start()
     time.sleep(0.2)
-    write_table(big, "dbw_test_live", engine)
+    write_table(big, "dbw_test_live", engine, keep_schema=keep)
     time.sleep(0.2)
     stop.set()
     t.join()
@@ -236,3 +264,84 @@ def test_concurrent_reader_never_sees_empty_or_missing_table(engine):
     assert not errors
     assert seen <= {n_old, n_new}
     assert n_new in seen
+
+
+# ---- keep_schema=True: the TRUNCATE + to_sql(append) pattern -----------------
+
+KEEP_DDL = """
+CREATE TABLE "{name}" (
+    id bigint,
+    slug text NOT NULL,
+    "timestamp" timestamptz NOT NULL,
+    m_val double precision,
+    m_bin bigint,
+    "Mixed Case" double precision,
+    note varchar(40),
+    day date,
+    extra_col text DEFAULT 'kept',
+    PRIMARY KEY (slug, "timestamp")
+)"""
+
+
+def keep_frame(n=30):
+    ts = pd.Timestamp("2026-12-25", tz="UTC")
+    return pd.DataFrame({
+        "id": np.arange(n),
+        "slug": [f"coin-{i}" for i in range(n)],
+        "timestamp": ts,
+        "m_val": [np.nan if i % 6 == 0 else i / 7 for i in range(n)],
+        "m_bin": [np.nan if i % 5 == 0 else [1.0, -1.0, 0.0, 2.6][i % 4] for i in range(n)],
+        "Mixed Case": np.linspace(-1, 1, n),
+        "note": [None if i % 3 == 0 else ("" if i % 3 == 1 else 'a "b", c') for i in range(n)],
+        "day": [dt.date(2026, 12, 1) + dt.timedelta(days=i % 9) for i in range(n)],
+    })
+
+
+def truncate_and_append(df, table, engine):
+    """The pattern the daily scripts used before write_table."""
+    with engine.connect() as conn:
+        conn.execute(text(f'TRUNCATE TABLE "{table}"'))
+        conn.commit()
+    df.to_sql(table, con=engine, if_exists="append", index=False, method="multi", chunksize=200)
+
+
+def test_keep_schema_same_result_as_truncate_and_append(engine):
+    with engine.begin() as conn:
+        conn.exec_driver_sql(KEEP_DDL.format(name="dbw_test_k_old"))
+        conn.exec_driver_sql(KEEP_DDL.format(name="dbw_test_k_new"))
+    types_before = column_types(engine, "dbw_test_k_new")
+    for df in (keep_frame(30), keep_frame(45)):  # second pass replaces the first
+        truncate_and_append(df, "dbw_test_k_old", engine)
+        write_table(df, "dbw_test_k_new", engine, keep_schema=True)
+
+    assert column_types(engine, "dbw_test_k_new") == types_before
+    old = read(engine, "dbw_test_k_old").sort_values("slug", ignore_index=True)
+    new = read(engine, "dbw_test_k_new").sort_values("slug", ignore_index=True)
+    pd.testing.assert_frame_equal(old, new, check_exact=True)
+    assert len(new) == 45
+    assert set(new["extra_col"]) == {"kept"}
+    assert new.loc[new.slug == "coin-3", "m_bin"].item() == 3  # 2.6 rounded, as INSERT does
+
+
+def test_keep_schema_bad_rows_roll_back_and_keep_old_rows(engine):
+    with engine.begin() as conn:
+        conn.exec_driver_sql(KEEP_DDL.format(name="dbw_test_k_bad"))
+    write_table(keep_frame(10), "dbw_test_k_bad", engine, keep_schema=True)
+
+    dup = pd.concat([keep_frame(5), keep_frame(5)])  # violates the primary key
+    with pytest.raises(Exception, match="duplicate key|unique"):
+        write_table(dup, "dbw_test_k_bad", engine, keep_schema=True)
+    unknown = keep_frame(5).assign(not_a_column=1.0)
+    with pytest.raises(Exception, match="not_a_column"):
+        write_table(unknown, "dbw_test_k_bad", engine, keep_schema=True)
+
+    assert len(read(engine, "dbw_test_k_bad")) == 10  # TRUNCATE + append left it empty here
+
+
+def test_keep_schema_missing_table_is_created_like_append(engine):
+    df = keep_frame(8)
+    df.to_sql("dbw_test_k_made_old", engine, if_exists="append", index=False)
+    write_table(df, "dbw_test_k_made_new", engine, keep_schema=True)
+    assert [t for _, t in column_types(engine, "dbw_test_k_made_old")] == \
+        [t for _, t in column_types(engine, "dbw_test_k_made_new")]
+    pd.testing.assert_frame_equal(read(engine, "dbw_test_k_made_old"), read(engine, "dbw_test_k_made_new"))

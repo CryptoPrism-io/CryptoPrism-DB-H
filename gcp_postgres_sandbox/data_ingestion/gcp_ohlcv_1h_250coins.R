@@ -182,7 +182,8 @@ replace_rows <- function(con, table, df) {
 replace_rows(con, "ohlcv_1h_250_coins", all_coins)
 print("✅ Uploaded ohlcv_1h_250_coins table")
 
-replace_rows(con, "crypto_listings_latest", crypto.listings.latest)
+# Rebuilt each time: its columns are whatever CoinMarketCap sends, so they can change.
+dbWriteTable(con, "crypto_listings_latest", crypto.listings.latest, overwrite = TRUE, row.names = FALSE)
 print("✅ Uploaded crypto_listings_latest table")
 
 # --------------------------------------------

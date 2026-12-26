@@ -159,11 +159,30 @@ print("✅ Database connection successful")
 # ============================================
 print("💾 Writing data to database...")
 
-# Write OHLCV data (overwrites existing table)
-dbWriteTable(con, "ohlcv_1h_250_coins", all_coins, overwrite = TRUE, row.names = FALSE)
+# A short answer from CoinMarketCap must not replace good prices. A normal run has about 28,400
+# rows for 249 coins.
+if (nrow(all_coins) < 20000 || length(unique(all_coins$slug)) < 200) {
+  stop(paste("❌ Only", nrow(all_coins), "price rows for", length(unique(all_coins$slug)),
+             "coins: keeping the stored prices"))
+}
+
+# Replaces the rows and keeps the table, so readers see the old rows until the new ones are in.
+replace_rows <- function(con, table, df) {
+  if (!dbExistsTable(con, table)) {
+    dbWriteTable(con, table, df, row.names = FALSE)
+    return(invisible())
+  }
+  dbWithTransaction(con, {
+    dbExecute(con, "SET LOCAL lock_timeout = '60s'")
+    dbExecute(con, paste("DELETE FROM", dbQuoteIdentifier(con, table)))
+    dbAppendTable(con, table, df)
+  })
+}
+
+replace_rows(con, "ohlcv_1h_250_coins", all_coins)
 print("✅ Uploaded ohlcv_1h_250_coins table")
 
-# Write listings data (overwrites existing table)
+# Rebuilt each time: its columns are whatever CoinMarketCap sends, so they can change.
 dbWriteTable(con, "crypto_listings_latest", crypto.listings.latest, overwrite = TRUE, row.names = FALSE)
 print("✅ Uploaded crypto_listings_latest table")
 
